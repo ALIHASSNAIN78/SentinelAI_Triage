@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}L3 Metrics · SentinelAI{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div>
+    <h2>L3 Command Metrics</h2>
+    <p>Operational KPIs: open incidents, MTTR, and analyst utilization.</p>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric-card">
+    <div class="label">Open Incidents</div>
+    <div class="value">{{ metrics.open_incidents }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="label">Escalated</div>
+    <div class="value">{{ metrics.escalated }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="label">Classified Today</div>
+    <div class="value">{{ metrics.classified_today }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="label">MTTR (min)</div>
+    <div class="value">{{ metrics.mttr_minutes }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="label">Total Alerts</div>
+    <div class="value">{{ metrics.total_alerts }}</div>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div class="panel">
+    <div class="panel-header">By Severity</div>
+    <div class="panel-body">
+      <table>
+        <thead><tr><th>Severity</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for k, v in metrics.by_severity.items() %}
+          <tr>
+            <td><span class="badge sev-{{ k }}">{{ k }}</span></td>
+            <td class="mono">{{ v }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header">By Classification</div>
+    <div class="panel-body">
+      <table>
+        <thead><tr><th>Label</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for k, v in metrics.by_classification.items() %}
+          <tr>
+            <td class="mono">{{ k }}</td>
+            <td class="mono">{{ v }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="2">No classifications yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:1rem;">
+  <div class="panel-header">Analyst Utilization (7 days)</div>
+  <div class="panel-body">
+    <table>
+      <thead><tr><th>Analyst</th><th>Cases Closed</th></tr></thead>
+      <tbody>
+        {% for name, count in metrics.analyst_utilization.items() %}
+        <tr>
+          <td>{{ name }}</td>
+          <td class="mono">{{ count }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="2">No analyst activity yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

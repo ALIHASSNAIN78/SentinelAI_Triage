@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}L2 Investigation · SentinelAI{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div>
+    <h2>L2 Deep Investigation Queue</h2>
+    <p>Escalated and high-severity cases requiring correlation and final classification.</p>
+  </div>
+</div>
+
+<div class="panel">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Engine</th>
+        <th>Severity</th>
+        <th>Event</th>
+        <th>Source → Dest</th>
+        <th>AI Score</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in alerts %}
+      <tr>
+        <td class="mono">#{{ a.id }}</td>
+        <td>{{ a.source_engine }}</td>
+        <td><span class="badge sev-{{ a.severity.value }}">{{ a.severity.value }}</span></td>
+        <td>{{ a.event_type }}</td>
+        <td class="mono">{{ a.source_ip or '?' }} → {{ a.dest_ip or '?' }}</td>
+        <td class="score {% if a.ai_score and a.ai_score >= 70 %}high{% elif a.ai_score and a.ai_score >= 40 %}mid{% else %}low{% endif %}">
+          {{ '%.0f'|format(a.ai_score or 0) }}%
+        </td>
+        <td><span class="badge status-{{ a.status.value }}">{{ a.status.value }}</span></td>
+        <td><a class="btn btn-sm" href="/alerts/{{ a.id }}">Investigate</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8">No escalated alerts in L2 queue.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
