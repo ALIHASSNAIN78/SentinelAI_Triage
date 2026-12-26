@@ -12,10 +12,16 @@ class Settings(BaseSettings):
     cookie_secure: bool = False  # set True behind TLS in production
     cookie_samesite: str = "strict"
     rate_limit_ingest: str = "500/second"
+    # Single-port app: UI + API share :8080 (same-origin). Keep list minimal.
+    cors_origins: str = "http://localhost:8080,http://127.0.0.1:8080"
 
     class Config:
         env_file = ".env"
         extra = "ignore"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()

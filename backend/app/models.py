@@ -56,6 +56,7 @@ class User(Base):
     username = Column(String(64), unique=True, nullable=False, index=True)
     email = Column(String(255), unique=True, nullable=False)
     full_name = Column(String(128), nullable=False)
+    phone = Column(String(32), nullable=True)
     hashed_password = Column(String(255), nullable=False)
     role = Column(Enum(Role), nullable=False, index=True)
     is_active = Column(Boolean, default=True)
@@ -63,9 +64,21 @@ class User(Base):
     locked_until = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
+    # Self-service profile (name / email / phone are locked for self-edit)
+    job_title = Column(String(128), nullable=True)
+    department = Column(String(128), nullable=True)
+    bio = Column(Text, nullable=True)
+    avatar_path = Column(String(255), nullable=True)
 
     notes = relationship("AlertNote", back_populates="author")
     assignments = relationship("Alert", back_populates="assignee", foreign_keys="Alert.assignee_id")
+
+    @property
+    def avatar_url(self) -> str | None:
+        if not self.avatar_path:
+            return None
+        name = self.avatar_path.rsplit("/", 1)[-1]
+        return f"/static/avatars/{name}"
 
 
 class Alert(Base):
@@ -84,7 +97,7 @@ class Alert(Base):
     hostname = Column(String(255), nullable=True)
     raw_payload = Column(JSON, nullable=False, default=dict)
     status = Column(Enum(AlertStatus), default=AlertStatus.NEW, index=True)
-    queue = Column(String(16), default="l1", index=True)  # l1 | l2
+    queue = Column(String(16), default="l1", index=True)  # l1 | l2 | l3
     ai_score = Column(Float, nullable=True)
     ai_reasoning = Column(Text, nullable=True)
     ai_recommendation = Column(String(64), nullable=True)

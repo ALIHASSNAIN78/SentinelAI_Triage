@@ -12,96 +12,25 @@ from app.services.routing import route_for_severity
 from app.services.triage import score_alert
 
 
+# Temporary simple demo credentials (username == password for L1/L2/L3/admin)
 DEMO_USERS = [
-    ("admin", "admin@sentinel.local", "Platform Admin", "Admin@1234", Role.ADMIN),
-    ("l1.analyst", "l1@sentinel.local", "Sara Khan (L1)", "Analyst@1234", Role.L1),
-    ("l2.analyst", "l2@sentinel.local", "Omar Riaz (L2)", "Analyst@1234", Role.L2),
-    ("l3.manager", "l3@sentinel.local", "Nadia Malik (L3)", "Manager@1234", Role.L3),
-    ("auditor", "auditor@sentinel.local", "External Auditor", "Audit@1234", Role.AUDITOR),
+    ("admin", "admin@sentinel.local", "Platform Admin", "admin", Role.ADMIN),
+    ("l1", "l1@sentinel.local", "Sara Khan (L1)", "l1", Role.L1),
+    ("l2", "l2@sentinel.local", "Omar Riaz (L2)", "l2", Role.L2),
+    ("l3", "l3@sentinel.local", "Nadia Malik (L3)", "l3", Role.L3),
+    ("auditor", "auditor@sentinel.local", "External Auditor", "auditor", Role.AUDITOR),
 ]
 
-SAMPLE_MACHINES = [
-    {
-        "hostname": "DC01-SRV",
-        "display_name": "Domain Controller 01",
-        "os_type": "windows_server",
-        "os_version": "Windows Server 2022 Datacenter",
-        "ip_address": "10.0.0.10",
-        "agent_id": "wazuh-agent-dc01",
-        "status": MachineStatus.ONLINE,
-        "department": "Infrastructure",
-    },
-    {
-        "hostname": "FS01-SRV",
-        "display_name": "File Server 01",
-        "os_type": "windows_server",
-        "os_version": "Windows Server 2019 Standard",
-        "ip_address": "10.0.5.10",
-        "agent_id": "wazuh-agent-fs01",
-        "status": MachineStatus.ONLINE,
-        "department": "Infrastructure",
-    },
-    {
-        "hostname": "WS-FINANCE-07",
-        "display_name": "Finance Workstation 07",
-        "os_type": "windows_11",
-        "os_version": "Windows 11 Pro 23H2",
-        "ip_address": "10.0.2.15",
-        "agent_id": "wazuh-agent-07",
-        "status": MachineStatus.ONLINE,
-        "department": "Finance",
-    },
-    {
-        "hostname": "WS-HR-03",
-        "display_name": "HR Laptop 03",
-        "os_type": "windows_11",
-        "os_version": "Windows 11 Enterprise",
-        "ip_address": "10.0.2.33",
-        "agent_id": "wazuh-agent-hr03",
-        "status": MachineStatus.DEGRADED,
-        "department": "HR",
-    },
-    {
-        "hostname": "WS-DEV-12",
-        "display_name": "Developer PC 12",
-        "os_type": "windows_11",
-        "os_version": "Windows 11 Pro",
-        "ip_address": "10.0.1.22",
-        "agent_id": "wazuh-agent-dev12",
-        "status": MachineStatus.ONLINE,
-        "department": "Engineering",
-    },
-    {
-        "hostname": "EXCH-SRV",
-        "display_name": "Exchange Mail Server",
-        "os_type": "windows_server",
-        "os_version": "Windows Server 2022",
-        "ip_address": "10.0.0.25",
-        "agent_id": "wazuh-agent-exch",
-        "status": MachineStatus.OFFLINE,
-        "department": "Infrastructure",
-    },
-    {
-        "hostname": "JUMPBOX-02",
-        "display_name": "Admin Jump Box",
-        "os_type": "windows_server",
-        "os_version": "Windows Server 2022 Core",
-        "ip_address": "10.0.4.9",
-        "agent_id": "wazuh-agent-jump02",
-        "status": MachineStatus.ONLINE,
-        "department": "SOC",
-    },
-    {
-        "hostname": "WS-EXEC-01",
-        "display_name": "Executive Laptop",
-        "os_type": "windows_11",
-        "os_version": "Windows 11 Pro",
-        "ip_address": "10.0.8.4",
-        "agent_id": "wazuh-agent-exec01",
-        "status": MachineStatus.ONLINE,
-        "department": "Executive",
-    },
-]
+# Old usernames from earlier seeds — renamed on startup
+LEGACY_USERNAMES = {
+    "admin": ["admin"],
+    "l1": ["l1", "l1.analyst"],
+    "l2": ["l2", "l2.analyst"],
+    "l3": ["l3", "l3.manager"],
+    "auditor": ["auditor"],
+}
+
+SAMPLE_MACHINES = []
 
 SAMPLE_ALERTS = [
     {
@@ -189,10 +118,28 @@ def wait_for_db(retries: int = 30) -> None:
     raise RuntimeError("Database not ready")
 
 
+def ensure_profile_columns() -> None:
+    """Add profile columns on existing DBs (create_all does not ALTER)."""
+    stmts = [
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title VARCHAR(128)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(128)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_path VARCHAR(255)",
+    ]
+    with engine.begin() as conn:
+        for sql in stmts:
+            conn.exec_driver_sql(sql)
+
+
 def seed() -> None:
     wait_for_db()
     # checkfirst=True skips existing tables/indexes (safe on restart)
     Base.metadata.create_all(bind=engine, checkfirst=True)
+    try:
+        ensure_profile_columns()
+    except Exception as exc:
+        print(f"Profile column migrate skipped: {exc}")
     with engine.begin() as conn:
         try:
             enforce_worm_audit(conn)
@@ -202,8 +149,24 @@ def seed() -> None:
     db = SessionLocal()
     try:
         for username, email, full_name, password, role in DEMO_USERS:
-            existing = db.query(User).filter(User.username == username).first()
-            if not existing:
+            aliases = LEGACY_USERNAMES.get(username, [username])
+            existing = (
+                db.query(User)
+                .filter(User.username.in_(aliases))
+                .order_by(User.id.asc())
+                .first()
+            )
+            if existing:
+                # Temporary: always reset demo passwords / usernames on boot
+                existing.username = username
+                existing.email = email
+                existing.full_name = full_name
+                existing.hashed_password = hash_password(password)
+                existing.role = role
+                existing.is_active = True
+                existing.failed_login_attempts = 0
+                existing.locked_until = None
+            else:
                 db.add(
                     User(
                         username=username,
@@ -215,6 +178,7 @@ def seed() -> None:
                     )
                 )
         db.commit()
+        print("Demo users synced: admin/admin, l1/l1, l2/l2, l3/l3")
 
         if db.query(Machine).count() == 0:
             for m in SAMPLE_MACHINES:

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_roles
 from app.database import get_db
 from app.models import AuditLog, Role, User
+from app.policy import AUDIT_READ, METRICS_READ, require_can
 from app.schemas import AuditOut, MetricsOut
 from app.services.metrics import compute_metrics
 
@@ -19,6 +20,7 @@ def list_audit(
     action: Optional[str] = Query(None),
     limit: int = Query(200, ge=1, le=1000),
 ):
+    require_can(user, AUDIT_READ)
     query = db.query(AuditLog)
     if action:
         query = query.filter(AuditLog.action == action)
@@ -30,4 +32,5 @@ def metrics(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Role.L3, Role.ADMIN)),
 ):
+    require_can(user, METRICS_READ)
     return compute_metrics(db)

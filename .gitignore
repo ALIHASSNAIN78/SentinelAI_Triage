@@ -9,3 +9,7 @@ venv/
 pgdata/
 *.log
 .DS_Store
+frontend/node_modules/
+frontend/dist/
+backend/app/static/spa/
+

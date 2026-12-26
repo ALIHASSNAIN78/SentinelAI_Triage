@@ -26,10 +26,11 @@ services:
     networks:
       - sentinel-net
 
+  # Single public entry: React SPA + FastAPI on host port 8080 only
   web:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg2://sentinel:sentinel_secure_pass@db:5432/sentinelai
@@ -37,8 +38,15 @@ services:
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production-use-long-random-string}
       INGEST_API_KEY: ${INGEST_API_KEY:-wazuh-suricata-agent-key-demo}
       APP_ENV: production
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
     ports:
       - "8080:8000"
+    volumes:
+      # Live-sync host SPA + app code (restart web after backend edits)
+      - ./backend/app/static/spa:/app/app/static/spa
+      - ./backend/app:/app/app
+    # Hot-reload when ./backend/app is edited on the host
+    command: ["sh", "-c", "python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --reload"]
     depends_on:
       db:
         condition: service_healthy
@@ -46,8 +54,6 @@ services:
         condition: service_healthy
     networks:
       - sentinel-net
-    volumes:
-      - ./backend/app:/app/app:ro
 
   worker:
     build:

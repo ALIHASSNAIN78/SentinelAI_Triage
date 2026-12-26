@@ -1,8 +1,27 @@
 # SentinelAI Triage
 
-Secure Python SOC alert triage platform with AI scoring, RBAC dashboards (L1 / L2 / L3 / Admin / Auditor), headless Wazuh/Suricata ingestion, and an immutable audit trail.
+Secure SOC alert triage platform with AI scoring, RBAC dashboards (L1 / L2 / L3 / Admin / Auditor), headless Wazuh/Suricata ingestion, and an immutable audit trail.
 
-Stack: **FastAPI (Python)** · PostgreSQL · Redis · Docker Compose
+Stack: **React (built with Vite/Node)** · **FastAPI (Python)** · PostgreSQL · Redis · Docker Compose
+
+**Single public port: `8080` only** (React UI + Python API together). Do not run Vite on `:5173`.
+
+## Architecture
+
+```
+Wazuh/Suricata → /api/ingest/alerts → PostgreSQL + Redis queue
+                                         ↓
+                                   AI Triage Worker (Python)
+                                         ↓
+                         React portal on :8080 → Audit logs (WORM)
+```
+
+| Layer     | Tech                         | Role                                      |
+|-----------|------------------------------|-------------------------------------------|
+| Frontend  | React (Vite build → static)  | Login, role dashboards, alert workflow    |
+| Backend   | FastAPI (Python) on **:8080**| Auth, RBAC APIs, ingest, serves SPA       |
+| Worker    | Python                       | Async AI confidence scoring               |
+| Data      | PostgreSQL + Redis           | Persistence + job queue                   |
 
 ## Quick start
 
@@ -13,15 +32,24 @@ docker compose up --build
 
 Open **http://localhost:8080**
 
+### Frontend changes (still one port)
+
+```bash
+cd frontend && npm run build
+cp -a dist/. ../backend/app/static/spa/
+# then refresh http://localhost:8080
+```
+
+Or use `./scripts/dev.sh` (builds SPA + runs uvicorn on `:8080`).
+
 ### Demo accounts
 
 | Role    | Username     | Password      |
 |---------|--------------|---------------|
-| Admin   | `admin`      | `Admin@1234`  |
-| L1      | `l1.analyst` | `Analyst@1234`|
-| L2      | `l2.analyst` | `Analyst@1234`|
-| L3      | `l3.manager` | `Manager@1234`|
-| Auditor | `auditor`    | `Audit@1234`  |
+| Admin   | `admin` | `admin` |
+| L1      | `l1`    | `l1`    |
+| L2      | `l2`    | `l2`    |
+| L3      | `l3`    | `l3`    |
 
 ### Ingest an alert (Wazuh/Suricata style)
 
@@ -40,27 +68,11 @@ curl -X POST http://localhost:8080/api/ingest/alerts \
   }'
 ```
 
-## Architecture
+## Security controls
 
-```
-Wazuh/Suricata → /api/ingest/alerts → PostgreSQL + Redis queue
-                                         ↓
-                                   AI Triage Worker
-                                         ↓
-                         Web portal (RBAC) → Audit logs (WORM)
-```
-
-| Service  | Purpose                          |
-|----------|----------------------------------|
-| `web`    | FastAPI app + Jinja dashboards   |
-| `worker` | Async AI confidence scoring      |
-| `db`     | PostgreSQL                       |
-| `redis`  | Ingestion → worker queue         |
-
-## Security controls (from project report)
-
-- RBAC on every route (Admin / L1 / L2 / L3 / Auditor)
-- HttpOnly + SameSite=Strict session cookies
+- RBAC on every API route (Admin / L1 / L2 / L3 / Auditor)
+- HttpOnly session cookies / Bearer tokens for the SPA
+- CSRF protection for cookie sessions
 - Account lockout after 5 failed logins
 - Ingestion API key + rate limiting
 - Parameterized ORM queries + Bleach input sanitization
@@ -70,8 +82,9 @@ Wazuh/Suricata → /api/ingest/alerts → PostgreSQL + Redis queue
 ## Project layout
 
 ```
-backend/          Python FastAPI application
+frontend/         React source (build → backend/app/static/spa)
+backend/          Python FastAPI (serves SPA + API on :8080)
 worker/           Python AI triage worker
 docker-compose.yml
-scripts/          DB init helpers
+scripts/          helpers (seed, tests, single-port dev)
 ```
